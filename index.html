@@ -209,6 +209,36 @@
       background: rgba(218,119,86,0.12);
     }
 
+    /* ── Arrow move buttons ── */
+    .card-arrows {
+      display: flex;
+      gap: 4px;
+      margin-top: 10px;
+    }
+
+    .card-arrow {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 4px;
+      padding: 2px 8px;
+      font-size: 0.75rem;
+      line-height: 1.5;
+      cursor: pointer;
+      transition: color 0.1s, border-color 0.1s, background 0.1s;
+    }
+
+    .card-arrow:hover:not(:disabled) {
+      color: var(--orange);
+      border-color: var(--orange);
+      background: rgba(218,119,86,0.08);
+    }
+
+    .card-arrow:disabled {
+      opacity: 0.2;
+      cursor: default;
+    }
+
     /* ── Empty state ── */
     .empty-hint {
       font-size: 0.78rem;
@@ -278,6 +308,27 @@
     document.getElementById('hint-' + col).style.display = n ? 'none' : '';
   }
 
+  function updateArrows(card) {
+    const col = card.parentElement.id.replace('cards-', '');
+    card.querySelector('.card-left').disabled  = col === cols[0];
+    card.querySelector('.card-right').disabled = col === cols[cols.length - 1];
+  }
+
+  async function moveCard(card, dir) {
+    const col = card.parentElement.id.replace('cards-', '');
+    const next = cols[cols.indexOf(col) + dir];
+    if (!next) return;
+    await fetch('/api/tasks/' + card.dataset.id, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ column: next })
+    });
+    document.getElementById('cards-' + next).prepend(card);
+    updateCount(col);
+    updateCount(next);
+    updateArrows(card);
+  }
+
   function makeCard(task) {
     const card = document.createElement('div');
     card.className = 'card';
@@ -303,7 +354,23 @@
       updateCount(col);
     });
 
-    card.append(t, ts, del);
+    const btnL = document.createElement('button');
+    btnL.className = 'card-arrow card-left';
+    btnL.textContent = '←';
+    btnL.title = 'Move left';
+    btnL.addEventListener('click', () => moveCard(card, -1));
+
+    const btnR = document.createElement('button');
+    btnR.className = 'card-arrow card-right';
+    btnR.textContent = '→';
+    btnR.title = 'Move right';
+    btnR.addEventListener('click', () => moveCard(card, +1));
+
+    const arrows = document.createElement('div');
+    arrows.className = 'card-arrows';
+    arrows.append(btnL, btnR);
+
+    card.append(t, ts, arrows, del);
 
     card.addEventListener('dragstart', e => {
       dragged = card;
@@ -324,7 +391,9 @@
   async function loadTasks() {
     const tasks = await fetch('/api/tasks').then(r => r.json());
     for (const task of tasks) {
-      document.getElementById('cards-' + task.column).append(makeCard(task));
+      const card = makeCard(task);
+      document.getElementById('cards-' + task.column).append(card);
+      updateArrows(card);
     }
     cols.forEach(updateCount);
   }
@@ -357,6 +426,7 @@
         body: JSON.stringify({ column: col })
       });
       zone.prepend(card);
+      updateArrows(card);
       updateCount(oldCol);
       updateCount(col);
     });
@@ -376,7 +446,9 @@
       body: JSON.stringify({ title })
     }).then(r => r.json());
 
-    document.getElementById('cards-todo').prepend(makeCard(task));
+    const card = makeCard(task);
+    document.getElementById('cards-todo').prepend(card);
+    updateArrows(card);
     updateCount('todo');
   });
 
