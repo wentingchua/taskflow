@@ -1,30 +1,43 @@
-const express = require('express');
-const path    = require('path');
-const crypto  = require('crypto');
+const express  = require('express');
+const path     = require('path');
+const crypto   = require('crypto');
+const Database = require('better-sqlite3');
 
 const app  = express();
 const PORT = 3000;
 
 app.use(express.json());
 
-// ── In-memory task store ──────────────────────────────────────────────────────
-// Each task: { id, title, column ('todo'|'doing'|'done'), createdAt }
-const tasks = [];
+// ── Database setup ────────────────────────────────────────────────────────────
+// Opens (or creates) taskflow.db next to server.js, then ensures the table exists.
+const db = new Database(path.join(__dirname, 'taskflow.db'));
 
-function newId() {
-  return crypto.randomUUID();
-}
+db.exec(`
+  CREATE TABLE IF NOT EXISTS tasks (
+    id        TEXT PRIMARY KEY,
+    title     TEXT NOT NULL,
+    column    TEXT NOT NULL DEFAULT 'todo',
+    createdAt TEXT NOT NULL
+  )
+`);
+
+// Prepared statements — compiled once, reused on every request
+const stmtAll    = db.prepare('SELECT * FROM tasks ORDER BY createdAt DESC');
+const stmtFind   = db.prepare('SELECT * FROM tasks WHERE id = ?');
+const stmtInsert = db.prepare('INSERT INTO tasks VALUES (@id, @title, @column, @createdAt)');
+const stmtUpdate = db.prepare('UPDATE tasks SET column = @column WHERE id = @id');
+const stmtDelete = db.prepare('DELETE FROM tasks WHERE id = @id');
 
 // ── Serve the front-end ───────────────────────────────────────────────────────
-app.get('/', (req, res) => {
+app.get('/', (_req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
 // ── API ───────────────────────────────────────────────────────────────────────
 
-// List all tasks
-app.get('/api/tasks', (req, res) => {
-  res.json(tasks);
+// List all tasks (newest first)
+app.get('/api/tasks', (_req, res) => {
+  res.json(stmtAll.all());
 });
 
 // Create a task (lands in 'todo')
@@ -32,14 +45,14 @@ app.post('/api/tasks', (req, res) => {
   const title = (req.body.title || '').trim();
   if (!title) return res.status(400).json({ error: 'title is required' });
 
-  const task = { id: newId(), title, column: 'todo', createdAt: new Date().toISOString() };
-  tasks.unshift(task);           // newest first
+  const task = { id: crypto.randomUUID(), title, column: 'todo', createdAt: new Date().toISOString() };
+  stmtInsert.run(task);
   res.status(201).json(task);
 });
 
 // Move a task to another column
 app.patch('/api/tasks/:id', (req, res) => {
-  const task = tasks.find(t => t.id === req.params.id);
+  const task = stmtFind.get(req.params.id);
   if (!task) return res.status(404).json({ error: 'not found' });
 
   const { column } = req.body;
@@ -47,16 +60,16 @@ app.patch('/api/tasks/:id', (req, res) => {
     return res.status(400).json({ error: 'invalid column' });
   }
 
-  task.column = column;
-  res.json(task);
+  stmtUpdate.run({ column, id: req.params.id });
+  res.json({ ...task, column });
 });
 
 // Delete a task
 app.delete('/api/tasks/:id', (req, res) => {
-  const idx = tasks.findIndex(t => t.id === req.params.id);
-  if (idx === -1) return res.status(404).json({ error: 'not found' });
+  const task = stmtFind.get(req.params.id);
+  if (!task) return res.status(404).json({ error: 'not found' });
 
-  tasks.splice(idx, 1);
+  stmtDelete.run({ id: req.params.id });
   res.status(204).end();
 });
 
