@@ -347,15 +347,16 @@
     column.addEventListener('drop', async e => {
       e.preventDefault();
       column.classList.remove('drag-over');
-      if (!dragged || dragged.parentElement === zone) return;
+      const card = dragged; // capture before dragend fires and nulls it
+      if (!card || card.parentElement === zone) return;
 
-      const oldCol = dragged.parentElement.id.replace('cards-', '');
-      await fetch('/api/tasks/' + dragged.dataset.id, {
+      const oldCol = card.parentElement.id.replace('cards-', '');
+      await fetch('/api/tasks/' + card.dataset.id, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ column: col })
       });
-      zone.prepend(dragged);
+      zone.prepend(card);
       updateCount(oldCol);
       updateCount(col);
     });
