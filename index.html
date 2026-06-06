@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TaskFlow</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --orange: #DA7756;
+      --orange-dim: #b85f42;
+      --bg: #111111;
+      --surface: #1a1a1a;
+      --surface2: #222222;
+      --border: #2a2a2a;
+      --text: #f0f0f0;
+      --muted: #666;
+      --radius: 10px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── Header ── */
+    header {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      padding: 20px 32px;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .logo {
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: var(--orange);
+      letter-spacing: -0.5px;
+      white-space: nowrap;
+    }
+
+    .logo span {
+      color: var(--text);
+      font-weight: 300;
+    }
+
+    form {
+      display: flex;
+      gap: 10px;
+      flex: 1;
+      min-width: 260px;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      padding: 10px 16px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text);
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    input[type="text"]::placeholder { color: var(--muted); }
+
+    input[type="text"]:focus {
+      border-color: var(--orange);
+    }
+
+    button.add-btn {
+      padding: 10px 22px;
+      background: var(--orange);
+      color: #fff;
+      border: none;
+      border-radius: var(--radius);
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s, transform 0.1s;
+    }
+
+    button.add-btn:hover { background: var(--orange-dim); }
+    button.add-btn:active { transform: scale(0.97); }
+
+    /* ── Board ── */
+    .board {
+      display: flex;
+      gap: 20px;
+      padding: 28px 32px;
+      flex: 1;
+      align-items: flex-start;
+      overflow-x: auto;
+    }
+
+    .column {
+      flex: 1;
+      min-width: 240px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    .column.drag-over {
+      border-color: var(--orange);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--orange) 25%, transparent);
+    }
+
+    .col-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 18px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .col-title {
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--orange);
+    }
+
+    .col-count {
+      font-size: 0.75rem;
+      background: var(--border);
+      color: var(--muted);
+      border-radius: 20px;
+      padding: 2px 9px;
+      font-weight: 600;
+      min-width: 24px;
+      text-align: center;
+    }
+
+    .cards {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 120px;
+    }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      cursor: grab;
+      position: relative;
+      transition: box-shadow 0.15s, border-color 0.15s, opacity 0.15s;
+      user-select: none;
+    }
+
+    .card:hover {
+      border-color: #3a3a3a;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+    }
+
+    .card.dragging {
+      opacity: 0.4;
+      cursor: grabbing;
+    }
+
+    .card-title {
+      font-size: 0.9rem;
+      font-weight: 500;
+      line-height: 1.4;
+      padding-right: 20px;
+      word-break: break-word;
+    }
+
+    .card-time {
+      margin-top: 8px;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    .card-delete {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 1rem;
+      line-height: 1;
+      cursor: pointer;
+      padding: 2px 5px;
+      border-radius: 4px;
+      transition: color 0.1s, background 0.1s;
+    }
+
+    .card-delete:hover {
+      color: var(--orange);
+      background: rgba(218,119,86,0.12);
+    }
+
+    /* ── Empty state ── */
+    .empty-hint {
+      font-size: 0.78rem;
+      color: #333;
+      text-align: center;
+      padding: 20px 10px 10px;
+      pointer-events: none;
+      user-select: none;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Task<span>Flow</span></div>
+  <form id="task-form">
+    <input id="task-input" type="text" placeholder="New task title…" autocomplete="off" />
+    <button class="add-btn" type="submit">Add</button>
+  </form>
+</header>
+
+<main class="board">
+  <div class="column" id="col-todo"  data-col="todo">
+    <div class="col-header">
+      <span class="col-title">To Do</span>
+      <span class="col-count" id="count-todo">0</span>
+    </div>
+    <div class="cards" id="cards-todo"></div>
+    <p class="empty-hint" id="hint-todo">Drop tasks here</p>
+  </div>
+
+  <div class="column" id="col-doing" data-col="doing">
+    <div class="col-header">
+      <span class="col-title">Doing</span>
+      <span class="col-count" id="count-doing">0</span>
+    </div>
+    <div class="cards" id="cards-doing"></div>
+    <p class="empty-hint" id="hint-doing">Drop tasks here</p>
+  </div>
+
+  <div class="column" id="col-done"  data-col="done">
+    <div class="col-header">
+      <span class="col-title">Done</span>
+      <span class="col-count" id="count-done">0</span>
+    </div>
+    <div class="cards" id="cards-done"></div>
+    <p class="empty-hint" id="hint-done">Drop tasks here</p>
+  </div>
+</main>
+
+<script>
+  const form   = document.getElementById('task-form');
+  const input  = document.getElementById('task-input');
+  const cols   = ['todo','doing','done'];
+
+  let dragged = null;
+
+  function fmt(d) {
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+         + ' · ' + d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  }
+
+  function updateCount(col) {
+    const n = document.getElementById('cards-' + col).children.length;
+    document.getElementById('count-' + col).textContent = n;
+    document.getElementById('hint-' + col).style.display = n ? 'none' : '';
+  }
+
+  function makeCard(title) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.draggable = true;
+
+    const t = document.createElement('div');
+    t.className = 'card-title';
+    t.textContent = title;
+
+    const ts = document.createElement('div');
+    ts.className = 'card-time';
+    ts.textContent = fmt(new Date());
+
+    const del = document.createElement('button');
+    del.className = 'card-delete';
+    del.textContent = '×';
+    del.title = 'Delete task';
+    del.addEventListener('click', () => {
+      const parent = card.parentElement;
+      const col = parent.id.replace('cards-', '');
+      card.remove();
+      updateCount(col);
+    });
+
+    card.append(t, ts, del);
+
+    card.addEventListener('dragstart', e => {
+      dragged = card;
+      setTimeout(() => card.classList.add('dragging'), 0);
+      e.dataTransfer.effectAllowed = 'move';
+    });
+
+    card.addEventListener('dragend', () => {
+      card.classList.remove('dragging');
+      dragged = null;
+      cols.forEach(c => document.getElementById('col-' + c).classList.remove('drag-over'));
+    });
+
+    return card;
+  }
+
+  function addTask(title) {
+    const card = makeCard(title);
+    const zone = document.getElementById('cards-todo');
+    zone.prepend(card);
+    updateCount('todo');
+  }
+
+  /* Column drop targets */
+  cols.forEach(col => {
+    const column = document.getElementById('col-' + col);
+    const zone   = document.getElementById('cards-' + col);
+
+    column.addEventListener('dragover', e => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      column.classList.add('drag-over');
+    });
+
+    column.addEventListener('dragleave', e => {
+      if (!column.contains(e.relatedTarget)) {
+        column.classList.remove('drag-over');
+      }
+    });
+
+    column.addEventListener('drop', e => {
+      e.preventDefault();
+      column.classList.remove('drag-over');
+      if (dragged && dragged.parentElement !== zone) {
+        const oldCol = dragged.parentElement.id.replace('cards-', '');
+        zone.prepend(dragged);
+        updateCount(oldCol);
+        updateCount(col);
+      }
+    });
+  });
+
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const title = input.value.trim();
+    if (!title) return;
+    addTask(title);
+    input.value = '';
+    input.focus();
+  });
+
+  /* Init counts */
+  cols.forEach(updateCount);
+</script>
+</body>
+</html>
