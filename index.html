@@ -260,13 +260,14 @@
 </main>
 
 <script>
-  const form   = document.getElementById('task-form');
-  const input  = document.getElementById('task-input');
-  const cols   = ['todo','doing','done'];
+  const form  = document.getElementById('task-form');
+  const input = document.getElementById('task-input');
+  const cols  = ['todo', 'doing', 'done'];
 
   let dragged = null;
 
-  function fmt(d) {
+  function fmt(iso) {
+    const d = new Date(iso);
     return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
          + ' · ' + d.toLocaleDateString([], { month: 'short', day: 'numeric' });
   }
@@ -277,26 +278,27 @@
     document.getElementById('hint-' + col).style.display = n ? 'none' : '';
   }
 
-  function makeCard(title) {
+  function makeCard(task) {
     const card = document.createElement('div');
     card.className = 'card';
     card.draggable = true;
+    card.dataset.id = task.id;
 
     const t = document.createElement('div');
     t.className = 'card-title';
-    t.textContent = title;
+    t.textContent = task.title;
 
     const ts = document.createElement('div');
     ts.className = 'card-time';
-    ts.textContent = fmt(new Date());
+    ts.textContent = fmt(task.createdAt);
 
     const del = document.createElement('button');
     del.className = 'card-delete';
     del.textContent = '×';
     del.title = 'Delete task';
-    del.addEventListener('click', () => {
-      const parent = card.parentElement;
-      const col = parent.id.replace('cards-', '');
+    del.addEventListener('click', async () => {
+      await fetch('/api/tasks/' + task.id, { method: 'DELETE' });
+      const col = card.parentElement.id.replace('cards-', '');
       card.remove();
       updateCount(col);
     });
@@ -318,11 +320,13 @@
     return card;
   }
 
-  function addTask(title) {
-    const card = makeCard(title);
-    const zone = document.getElementById('cards-todo');
-    zone.prepend(card);
-    updateCount('todo');
+  /* Load all tasks from the server on page open */
+  async function loadTasks() {
+    const tasks = await fetch('/api/tasks').then(r => r.json());
+    for (const task of tasks) {
+      document.getElementById('cards-' + task.column).append(makeCard(task));
+    }
+    cols.forEach(updateCount);
   }
 
   /* Column drop targets */
@@ -337,34 +341,45 @@
     });
 
     column.addEventListener('dragleave', e => {
-      if (!column.contains(e.relatedTarget)) {
-        column.classList.remove('drag-over');
-      }
+      if (!column.contains(e.relatedTarget)) column.classList.remove('drag-over');
     });
 
-    column.addEventListener('drop', e => {
+    column.addEventListener('drop', async e => {
       e.preventDefault();
       column.classList.remove('drag-over');
-      if (dragged && dragged.parentElement !== zone) {
-        const oldCol = dragged.parentElement.id.replace('cards-', '');
-        zone.prepend(dragged);
-        updateCount(oldCol);
-        updateCount(col);
-      }
+      if (!dragged || dragged.parentElement === zone) return;
+
+      const oldCol = dragged.parentElement.id.replace('cards-', '');
+      await fetch('/api/tasks/' + dragged.dataset.id, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ column: col })
+      });
+      zone.prepend(dragged);
+      updateCount(oldCol);
+      updateCount(col);
     });
   });
 
-  form.addEventListener('submit', e => {
+  /* Add task — POST to API, then render the returned task object */
+  form.addEventListener('submit', async e => {
     e.preventDefault();
     const title = input.value.trim();
     if (!title) return;
-    addTask(title);
     input.value = '';
     input.focus();
+
+    const task = await fetch('/api/tasks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title })
+    }).then(r => r.json());
+
+    document.getElementById('cards-todo').prepend(makeCard(task));
+    updateCount('todo');
   });
 
-  /* Init counts */
-  cols.forEach(updateCount);
+  loadTasks();
 </script>
 </body>
 </html>
